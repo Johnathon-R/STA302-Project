@@ -351,7 +351,6 @@ candidates <- list(
 )
 
 comparison <- data.frame(
-  model = names(candidates),
   adjusted_r2 = sapply(candidates, function(fit) summary(fit)$adj.r.squared),
   AIC = sapply(candidates, AIC),
   BIC = sapply(candidates, BIC)
@@ -373,11 +372,15 @@ training. Thus every observation is tested once. We compare mean squared
 prediction error (MSE) on the original return scale.
 
 ```{r cross-validation, fig.width=12, fig.height=5}
+# Keep consistent seed so distributions are equivalent
 set.seed(302)
+
+# Number of partitions
 k <- 5
 fold <- sample(rep(seq_len(k), length.out = nrow(model_data)))
 fee_terms <- c("fund_annual_report_net_expense_ratio",
   "fund_annual_report_net_expense_ratio:etf_indicator")
+
 fold_results <- matrix(NA_real_, k, 6,
   dimnames = list(paste("Fold", seq_len(k)),
     c("train_MSE", "test_MSE", "train_fee", "test_fee",
@@ -393,51 +396,52 @@ for (i in seq_len(k)) {
     mean(resid(train_fit)^2),
     mean((test$fund_return_ytd - predict(train_fit, newdata = test))^2),
     coef(train_fit)[fee_terms[1]], coef(test_fit)[fee_terms[1]],
-    coef(train_fit)[fee_terms[2]], coef(test_fit)[fee_terms[2]])
+    coef(train_fit)[fee_terms[2]], coef(test_fit)[fee_terms[2]]
+  )
 
   model_plots(train_fit)$residual_comparison(paste("Training fold", i))
   model_plots(test_fit)$residual_comparison(paste("Test fold", i))
 }
 
 round(mean(fold_results[, "test_MSE"]), 6)
-
 fold_results
 ```
 
-The plots check residuals and Q-Q patterns in the training and test fits.
-Test MSE uses predictions from the training fit, not the refitted test
-model.
-
 The test MSEs are close across the five folds. The fee-by-fund-type estimate changes
 sign and size across the test groups. Similar prediction error therefore
-does not establish a stable fee relationship. We explored the full dataset
-before cross-validation, so this remains an internal check rather than
-external validation.
+does not establish a stable fee relationship. Since we explored the full dataset
+before cross-validation, we are not interpreting this as external validation.
 
 ### Influence in the working model
 
+Re-checking cooks distance on the new log model
+
 ```{r working-influence}
-# Repeat the Cook's distance check after changing the model.
 log_cooks <- cooks.distance(log_assets_model)
 log_influential <- which.max(log_cooks)
+
+# The observations that are still influential
 c(observation = unname(log_influential),
   cooks = unname(log_cooks[log_influential]),
-  cutoff = model_cutoffs(log_assets_model)[["cooks"]])
+  cutoff = model_cutoffs(log_assets_model)[["cooks"]]
+)
 
+# Log asset model excluding the points outside cutoff
 log_assets_ex <- update(log_assets_model,
   data = fitted_data[-log_influential, ], na.action = na.fail)
+
 fee_sensitivity <- rbind(
   full = coef(log_assets_model)[fee_terms],
   without_largest = coef(log_assets_ex)[fee_terms]
 )
+
 colnames(fee_sensitivity) <- c("Fee", "Fee x ETF")
 round(fee_sensitivity, 3)
 ```
 
 The same problematic observation has the largest Cook's distance in 
 the current working model. Omitting it changes the fee-by-fund-type 
-estimate from about 0.30 to -2.92, similar to before. Keeping the full 
-fit as the working model and treating this as a sensitivity result.
+estimate from about 0.30 to -2.92, similar to before.
 
 # 6. Preferred model and conclusion
 
@@ -468,8 +472,8 @@ The estimated ETF fee slope is about 0.32 percentage points lower return
 for the same fee increase. However, the difference between the two fee
 slopes is not statistically clear: its 95% interval runs from about -0.82
 to 1.42 percentage points per one-percentage-point fee increase. We
-therefore cannot conclude that the fee-return
-relationship differs between ETFs and mutual funds.
+therefore cannot conclude that the fee-return relationship differs between 
+ETFs and mutual funds.
 
 The residual plots still show changing spread and departures in the
 tails. This weakens the usual confidence intervals and tests above. The
