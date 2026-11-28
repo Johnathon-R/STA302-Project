@@ -381,10 +381,24 @@ fold <- sample(rep(seq_len(k), length.out = nrow(model_data)))
 fee_terms <- c("fund_annual_report_net_expense_ratio",
   "fund_annual_report_net_expense_ratio:etf_indicator")
 
-fold_results <- matrix(NA_real_, k, 6,
+# Store the results after the partitions
+fold_results <- matrix(NA_real_, k, 10,
   dimnames = list(paste("Fold", seq_len(k)),
-    c("train_MSE", "test_MSE", "train_fee", "test_fee",
-      "train_interaction", "test_interaction")))
+    c("train_MSE", "test_MSE", "train_fee", "train_fee_SE",
+      "test_fee", "test_fee_SE", "train_interaction",
+      "train_interaction_SE", "test_interaction", "test_interaction_SE"
+    )
+  )
+)
+
+# Store the values to check after partitioning
+fold_checks <- matrix(NA_real_, k, 6,
+  dimnames = list(paste("Fold", seq_len(k)),
+    c("train_stock_VIF", "train_bond_VIF", "test_stock_VIF",
+      "test_bond_VIF", "train_flagged_pct", "test_flagged_pct"
+    )
+  )
+)
 
 for (i in seq_len(k)) {
   train <- model_data[fold != i, ]
@@ -392,11 +406,29 @@ for (i in seq_len(k)) {
   train_fit <- lm(formula(log_assets_model), data = train)
   test_fit <- lm(formula(log_assets_model), data = test)
 
+  # Store results for each train and test model
   fold_results[i, ] <- c(
     mean(resid(train_fit)^2),
     mean((test$fund_return_ytd - predict(train_fit, newdata = test))^2),
-    coef(train_fit)[fee_terms[1]], coef(test_fit)[fee_terms[1]],
-    coef(train_fit)[fee_terms[2]], coef(test_fit)[fee_terms[2]]
+    coef(train_fit)[fee_terms[1]],
+    coef(summary(train_fit))[fee_terms[1], "Std. Error"],
+    coef(test_fit)[fee_terms[1]],
+    coef(summary(test_fit))[fee_terms[1], "Std. Error"],
+    coef(train_fit)[fee_terms[2]],
+    coef(summary(train_fit))[fee_terms[2], "Std. Error"],
+    coef(test_fit)[fee_terms[2]],
+    coef(summary(test_fit))[fee_terms[2], "Std. Error"]
+  )
+
+  # Diagnostic residuals given the train and test models
+  train_flags <- influence_table(train_fit, model_cutoffs(train_fit))
+  test_flags <- influence_table(test_fit, model_cutoffs(test_fit))
+
+  # Percent above at least one influence or leverage cutoff
+  fold_checks[i, ] <- c(
+    allocation_vif(train_fit), allocation_vif(test_fit),
+    100 * mean(train_flags$flags > 0 | train_flags$high_leverage),
+    100 * mean(test_flags$flags > 0 | test_flags$high_leverage)
   )
 
   model_plots(train_fit)$residual_comparison(paste("Training fold", i))
@@ -404,13 +436,18 @@ for (i in seq_len(k)) {
 }
 
 round(mean(fold_results[, "test_MSE"]), 6)
-fold_results
+round(fold_results[, 1:2], 6)
+round(fold_results[, 3:10], 3)
+round(fold_checks, 2)
 ```
 
-The test MSEs are close across the five folds. The fee-by-fund-type estimate changes
-sign and size across the test groups. Similar prediction error therefore
-does not establish a stable fee relationship. Since we explored the full dataset
-before cross-validation, we are not interpreting this as external validation.
+The test MSEs, allocation VIFs, and percentages of flagged observations
+are fairly similar across folds. The fee-by-fund-type estimate changes
+sign and size between training and test groups, sometimes by more than
+its ordinary standard errors suggest. The residual spread is uneven, so
+we interpret standard errors cautiously. Since we explored the full
+dataset before cross-validation, this is an internal check rather than
+external validation.
 
 ### Influence in the working model
 
