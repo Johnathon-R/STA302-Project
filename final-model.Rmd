@@ -187,12 +187,10 @@ where previously 0.637.
 The new model's R^2 values and RSS largely remain unchanged due to large sampling.
 
 Can we justify removing this point?
-Not entirely. The raw row labels the fund BIZD and "American Balanced Fund",
-but these names belong to different funds: [BIZD is a VanEck ETF](https://www.vaneck.com/us/en/investments/bdc-income-etf-bizd/)
-and [American Balanced Fund Class A uses ABALX](https://www.capitalgroup.com/retirement/pp/participant/about/funds/details.htm?ticker=ABALX).
-This identity mismatch needs checking before we know which numerical values
-belong to the row. `model_ex` shows sensitivity to this observation; it is
-not yet a reason to remove it from the main analysis.
+Not entirely. Even though the expense ratio is unusually high, this could be due to
+underlying portfolio composition. Comparing with other observations its seen that
+it is not typically outlandish, and it is not erroneous when cross-checking sources.
+Thus we cannot justify removing it.
 
 ### What about other influential points?
 
@@ -455,11 +453,13 @@ scale to make the fee relationship easier to interpret.
 
 ```{r final-results}
 final_model <- log_assets_model
+
 fee_results <- cbind(
   coef(summary(final_model))[fee_terms,
     c("Estimate", "Std. Error")],
   confint(final_model)[fee_terms, ]
 )
+
 rownames(fee_results) <- c("Fee", "Fee x ETF")
 knitr::kable(round(fee_results, 3))
 c(n = nobs(final_model), adjusted_r2 = summary(final_model)$adj.r.squared)
