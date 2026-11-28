@@ -19,14 +19,13 @@ library(tidyverse)
 library(dplyr)
 library(car)
 library(writexl)
-# Un comment below if using the tools.R file
-#source("tools.R")
-
-invisible(knitr::knit_child(
-  "tools.Rmd",
-  quiet = TRUE,
-  envir = knitr::knit_global()
-))
+# Extract the R code from the submitted tools.Rmd, then load its functions.
+# The temporary .R file is removed immediately; only the two .Rmd files
+# need to be submitted.
+helpers_file <- tempfile(fileext = ".R")
+invisible(knitr::purl("tools.Rmd", output = helpers_file, quiet = TRUE))
+source(helpers_file, local = TRUE)
+unlink(helpers_file)
 ```
 
 # 1. Load and clean the data
