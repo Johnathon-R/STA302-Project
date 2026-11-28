@@ -9,7 +9,6 @@
 
 /data.zip
 /outputs/
-/resources/
 
 workflows/*
 !workflows/fit_fund_models.R
