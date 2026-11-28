@@ -405,3 +405,38 @@ p2_interaction <- "fund_annual_report_net_expense_ratio:etf_indicator"
 c(full = unname(coef(model)[p2_interaction]),
   without_row = unname(coef(p2_sensitivity)[p2_interaction]))
 ```
+
+```{r}
+# Box–Cox requires a positive response
+stopifnot(all(1 + model.frame(model)$fund_return_ytd > 0))
+
+# Keep the original model predictors; profile Box–Cox on 1 + return
+p2_original_positive <- update(
+  model,
+  I(1 + fund_return_ytd) ~ .,
+  data = model.frame(model),
+  na.action = na.fail
+)
+
+bc_original <- MASS::boxcox(
+  p2_original_positive,
+  lambda = seq(-2, 3, by = 0.01),
+  plotit = FALSE,
+  interp = FALSE
+)
+
+lambda_hat <- bc_original$x[which.max(bc_original$y)]
+cutoff <- max(bc_original$y) - qchisq(0.95, df = 1) / 2
+lambda_ci <- range(bc_original$x[bc_original$y >= cutoff])
+
+plot(bc_original$x, bc_original$y, type = "l",
+     xlab = expression(lambda),
+     ylab = "Profile log-likelihood",
+     main = "Box–Cox profile: original predictors")
+abline(h = cutoff, col = "red", lty = 2)
+abline(v = lambda_hat, col = "blue", lty = 2)
+
+lambda_hat
+lambda_ci
+
+```
