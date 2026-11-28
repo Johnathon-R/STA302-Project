@@ -309,7 +309,7 @@ vif <- rbind(
   without_pe = allocation_vif(without_pe)
 )
 colnames(vif) <- c("Stocks", "Bonds")
-knitr::kable(round(vif, 2))
+round(vif, 2)
 ```
 
 The ordinary partial F-test favours the two P/E terms, although the change
@@ -349,13 +349,15 @@ candidates <- list(
     . ~ . - pe_reported - pe_centered_when_reported,
     data = fitted_data, na.action = na.fail)
 )
+
 comparison <- data.frame(
   model = names(candidates),
   adjusted_r2 = sapply(candidates, function(fit) summary(fit)$adj.r.squared),
   AIC = sapply(candidates, AIC),
   BIC = sapply(candidates, BIC)
 )
-knitr::kable(comparison, digits = c(0, 4, 2, 2), row.names = FALSE)
+
+comparison
 ```
 
 Logging assets very very slightly improves fit. AIC prefers keeping 
@@ -398,15 +400,13 @@ for (i in seq_len(k)) {
 }
 
 round(mean(fold_results[, "test_MSE"]), 6)
+
+fold_results
 ```
 
 The plots check residuals and Q-Q patterns in the training and test fits.
 Test MSE uses predictions from the training fit, not the refitted test
 model.
-
-```{r coefficient-stability}
-knitr::kable(fold_results, digits = c(6, 6, 3, 3, 3, 3))
-```
 
 The test MSEs are close across the five folds. The fee-by-fund-type estimate changes
 sign and size across the test groups. Similar prediction error therefore
@@ -431,7 +431,7 @@ fee_sensitivity <- rbind(
   without_largest = coef(log_assets_ex)[fee_terms]
 )
 colnames(fee_sensitivity) <- c("Fee", "Fee x ETF")
-knitr::kable(round(fee_sensitivity, 3))
+round(fee_sensitivity, 3)
 ```
 
 The same problematic observation has the largest Cook's distance in 
@@ -457,7 +457,7 @@ fee_results <- cbind(
 )
 
 rownames(fee_results) <- c("Fee", "Fee x ETF")
-knitr::kable(round(fee_results, 3))
+round(fee_results, 3)
 c(n = nobs(final_model), adjusted_r2 = summary(final_model)$adj.r.squared)
 ```
 
