@@ -19,7 +19,14 @@ library(tidyverse)
 library(dplyr)
 library(car)
 library(writexl)
-source('tools.R')
+# Un comment below if using the tools.R file
+#source("tools.R")
+
+invisible(knitr::knit_child(
+  "tools.Rmd",
+  quiet = TRUE,
+  envir = knitr::knit_global()
+))
 ```
 
 # 1. Load and clean the data
