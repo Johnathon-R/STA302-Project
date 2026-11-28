@@ -9,9 +9,7 @@
 
 /data.zip
 /outputs/
-outputs/
-
-Status1_0.md
+/resources/
 
 workflows/*
 !workflows/fit_fund_models.R
