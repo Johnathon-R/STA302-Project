@@ -370,51 +370,45 @@ Each group serves as the test set once, with the other four used for
 training. Thus every observation is tested once. We compare mean squared
 prediction error (MSE) on the original return scale.
 
-```{r cross-validation}
+```{r cross-validation, fig.width=12, fig.height=5}
 set.seed(302)
 k <- 5
 fold <- sample(rep(seq_len(k), length.out = nrow(model_data)))
-
-cv_mse <- sapply(candidates, function(fit) {
-  sapply(seq_len(k), function(i) {
-    train <- model_data[fold != i, ]
-    test <- model_data[fold == i, ]
-    train_fit <- lm(formula(fit), data = train)
-    mean((test$fund_return_ytd - predict(train_fit, newdata = test))^2)
-  })
-})
-
-knitr::kable(data.frame(
-  model = colnames(cv_mse),
-  mean_test_MSE = colMeans(cv_mse),
-  sd_test_MSE = apply(cv_mse, 2, sd)
-), digits = 6, row.names = FALSE)
-```
-
-```{r coefficient-stability}
-# Fit the same working model in each training and test group.
 fee_terms <- c("fund_annual_report_net_expense_ratio",
   "fund_annual_report_net_expense_ratio:etf_indicator")
-fold_results <- t(sapply(seq_len(k), function(i) {
+fold_results <- matrix(NA_real_, k, 6,
+  dimnames = list(paste("Fold", seq_len(k)),
+    c("train_MSE", "test_MSE", "train_fee", "test_fee",
+      "train_interaction", "test_interaction")))
+
+for (i in seq_len(k)) {
   train <- model_data[fold != i, ]
   test <- model_data[fold == i, ]
   train_fit <- lm(formula(log_assets_model), data = train)
   test_fit <- lm(formula(log_assets_model), data = test)
 
-  c(train_MSE = mean(resid(train_fit)^2),
-    test_MSE = mean((test$fund_return_ytd -
-      predict(train_fit, newdata = test))^2),
-    train_fee = unname(coef(train_fit)[fee_terms[1]]),
-    test_fee = unname(coef(test_fit)[fee_terms[1]]),
-    train_interaction = unname(coef(train_fit)[fee_terms[2]]),
-    test_interaction = unname(coef(test_fit)[fee_terms[2]]))
-}))
-rownames(fold_results) <- paste("Fold", seq_len(k))
+  fold_results[i, ] <- c(
+    mean(resid(train_fit)^2),
+    mean((test$fund_return_ytd - predict(train_fit, newdata = test))^2),
+    coef(train_fit)[fee_terms[1]], coef(test_fit)[fee_terms[1]],
+    coef(train_fit)[fee_terms[2]], coef(test_fit)[fee_terms[2]])
+
+  model_plots(train_fit)$residual_comparison(paste("Training fold", i))
+  model_plots(test_fit)$residual_comparison(paste("Test fold", i))
+}
+
+round(mean(fold_results[, "test_MSE"]), 6)
+```
+
+The plots check residuals and Q-Q patterns in the training and test fits.
+Test MSE uses predictions from the training fit, not the refitted test
+model.
+
+```{r coefficient-stability}
 knitr::kable(fold_results, digits = c(6, 6, 3, 3, 3, 3))
 ```
 
-The test MSEs are close across the four models, so this check gives little
-reason to prefer one for prediction. The fee-by-fund-type estimate changes
+The test MSEs are close across the five folds. The fee-by-fund-type estimate changes
 sign and size across the test groups. Similar prediction error therefore
 does not establish a stable fee relationship. We explored the full dataset
 before cross-validation, so this remains an internal check rather than
@@ -450,8 +444,7 @@ fit as the working model and treating this as a sensitivity result.
 We use the log-assets model with P/E terms as the preferred descriptive
 model among the four we compared. It has the lowest AIC and the
 highest adjusted R-squared by a small amount. BIC favours leaving out
-P/E, while five-fold prediction errors are nearly equal. The selection
-is therefore not decisive. We keep the return on its original
+P/E, so the selection is not decisive. We keep the return on its original
 scale to make the fee relationship easier to interpret.
 
 ```{r final-results}
