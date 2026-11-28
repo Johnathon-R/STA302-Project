@@ -341,12 +341,6 @@ terms. The return transformations are excluded because their fit criteria
 use a different scale.
 
 ```{r model-comparison}
-# Keep a test set aside while fitting these four models.
-set.seed(302)
-train_rows <- sample(seq_len(nrow(model_data)), floor(0.8 * nrow(model_data)))
-train <- model_data[train_rows, ]
-test <- model_data[-train_rows, ]
-
 candidates <- list(
   basic = model,
   log_assets = log_assets_model,
@@ -355,13 +349,11 @@ candidates <- list(
     . ~ . - pe_reported - pe_centered_when_reported,
     data = fitted_data, na.action = na.fail)
 )
-train_models <- lapply(candidates, function(fit) lm(formula(fit), data = train))
-
 comparison <- data.frame(
-  model = names(train_models),
-  adjusted_r2 = sapply(train_models, function(fit) summary(fit)$adj.r.squared),
-  AIC = sapply(train_models, AIC),
-  BIC = sapply(train_models, BIC)
+  model = names(candidates),
+  adjusted_r2 = sapply(candidates, function(fit) summary(fit)$adj.r.squared),
+  AIC = sapply(candidates, AIC),
+  BIC = sapply(candidates, BIC)
 )
 knitr::kable(comparison, digits = c(0, 4, 2, 2), row.names = FALSE)
 ```
@@ -370,6 +362,63 @@ Logging assets very very slightly improves fit. AIC prefers keeping
 the P/E terms, while BIC prefers removing them. Going forward we intend 
 to use the log-assets model with P/E as a working model because it keeps 
 the adjustment terms and has the lowest AIC. This is not yet a final choice.
+
+### Five-fold cross-validation
+
+Following Module 10, we divide the fitted data into five random groups.
+Each group serves as the test set once, with the other four used for
+training. Thus every observation is tested once. We compare mean squared
+prediction error (MSE) on the original return scale.
+
+```{r cross-validation}
+set.seed(302)
+k <- 5
+fold <- sample(rep(seq_len(k), length.out = nrow(model_data)))
+
+cv_mse <- sapply(candidates, function(fit) {
+  sapply(seq_len(k), function(i) {
+    train <- model_data[fold != i, ]
+    test <- model_data[fold == i, ]
+    train_fit <- lm(formula(fit), data = train)
+    mean((test$fund_return_ytd - predict(train_fit, newdata = test))^2)
+  })
+})
+
+knitr::kable(data.frame(
+  model = colnames(cv_mse),
+  mean_test_MSE = colMeans(cv_mse),
+  sd_test_MSE = apply(cv_mse, 2, sd)
+), digits = 6, row.names = FALSE)
+```
+
+```{r coefficient-stability}
+# Fit the same working model in each training and test group.
+fee_terms <- c("fund_annual_report_net_expense_ratio",
+  "fund_annual_report_net_expense_ratio:etf_indicator")
+fold_results <- t(sapply(seq_len(k), function(i) {
+  train <- model_data[fold != i, ]
+  test <- model_data[fold == i, ]
+  train_fit <- lm(formula(log_assets_model), data = train)
+  test_fit <- lm(formula(log_assets_model), data = test)
+
+  c(train_MSE = mean(resid(train_fit)^2),
+    test_MSE = mean((test$fund_return_ytd -
+      predict(train_fit, newdata = test))^2),
+    train_fee = unname(coef(train_fit)[fee_terms[1]]),
+    test_fee = unname(coef(test_fit)[fee_terms[1]]),
+    train_interaction = unname(coef(train_fit)[fee_terms[2]]),
+    test_interaction = unname(coef(test_fit)[fee_terms[2]]))
+}))
+rownames(fold_results) <- paste("Fold", seq_len(k))
+knitr::kable(fold_results, digits = c(6, 6, 3, 3, 3, 3))
+```
+
+The test MSEs are close across the four models, so this check gives little
+reason to prefer one for prediction. The fee-by-fund-type estimate changes
+sign and size across the test groups. Similar prediction error therefore
+does not establish a stable fee relationship. We explored the full dataset
+before cross-validation, so this remains an internal check rather than
+external validation.
 
 ### Influence in the working model
 
@@ -383,8 +432,6 @@ c(observation = unname(log_influential),
 
 log_assets_ex <- update(log_assets_model,
   data = fitted_data[-log_influential, ], na.action = na.fail)
-fee_terms <- c("fund_annual_report_net_expense_ratio",
-  "fund_annual_report_net_expense_ratio:etf_indicator")
 fee_sensitivity <- rbind(
   full = coef(log_assets_model)[fee_terms],
   without_largest = coef(log_assets_ex)[fee_terms]
@@ -398,57 +445,13 @@ the current working model. Omitting it changes the fee-by-fund-type
 estimate from about 0.30 to -2.92, similar to before. Keeping the full 
 fit as the working model and treating this as a sensitivity result.
 
-### Checking the working model in the test set
-
-```{r coefficient-stability, message=FALSE}
-# Compare prediction error and the fee relationship across the split.
-round(c(
-  train_MSE = mean(resid(train_models$log_assets)^2),
-  test_MSE = mean((test$fund_return_ytd -
-    predict(train_models$log_assets, newdata = test))^2)
-), 6)
-
-test_model <- lm(formula(log_assets_model), data = test)
-fee_split <- rbind(
-  training = c(coef(train_models$log_assets)[fee_terms],
-    coef(summary(train_models$log_assets))[fee_terms, "Std. Error"]),
-  testing = c(coef(test_model)[fee_terms],
-    coef(summary(test_model))[fee_terms, "Std. Error"])
-)
-colnames(fee_split) <- c("Fee", "Fee x ETF", "Fee SE", "Interaction SE")
-knitr::kable(round(fee_split, 3))
-
-# Check whether stock and bond collinearity changes across the split.
-split_vif <- rbind(
-  training = allocation_vif(train_models$log_assets),
-  testing = allocation_vif(test_model)
-)
-colnames(split_vif) <- c("Stocks", "Bonds")
-knitr::kable(round(split_vif, 2))
-```
-
-```{r split-residuals, fig.width=12, fig.height=5}
-# Check whether the residual problems remain in both subsets.
-model_plots(train_models$log_assets)$residual_comparison("Training model")
-model_plots(test_model)$residual_comparison("Test model")
-```
-
-The fee-by-fund-type point estimate changes sign across the split. The
-most influential observation is in the test subset and may contribute
-to the difference.
-
-Stock and bond VIFs are similar, while both residual plots still show 
-changing spread and tail departures. Prediction error alone does not show 
-that the fee relationship is stable. Since we explored the full dataset 
-before splitting it, this is an internal check rather than external 
-validation.
-
 # 6. Preferred model and conclusion
 
 We use the log-assets model with P/E terms as the preferred descriptive
-model among the four we compared. It has the lowest training AIC and the
+model among the four we compared. It has the lowest AIC and the
 highest adjusted R-squared by a small amount. BIC favours leaving out
-P/E, so the selection is not decisive. We keep the return on its original
+P/E, while five-fold prediction errors are nearly equal. The selection
+is therefore not decisive. We keep the return on its original
 scale to make the fee relationship easier to interpret.
 
 ```{r final-results}
@@ -479,7 +482,7 @@ The residual plots still show changing spread and departures in the
 tails. This weakens the usual confidence intervals and tests above. The
 ETF sample also loses more observations during complete-case filtering,
 and the influential observation changes the interaction estimate. The
-train/test check gives similar prediction error but does not establish
+five-fold check gives similar prediction error but does not establish
 a stable fee difference. These are associations, not causal effects. We
 regard this as the preferred model among those tried, with these
 limitations.
