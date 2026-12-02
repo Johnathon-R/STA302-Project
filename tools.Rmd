@@ -173,10 +173,14 @@ model_plots <- function(model, point_cex = 0.8,
   e <- resid(model)
   x <- model.matrix(model)
   x <- x[, colnames(x) != "(Intercept)", drop = FALSE]
+  navy <- "#1E3765"
+  blue <- "#2B7BB9"
+  gold <- "#9E8254"
 
   # Use the same plot settings for direct calls and plots$show().
   draw <- function(plot) {
-    old <- par(mfrow = c(1, 1))
+    old <- par(mfrow = c(1, 1), fg = "black", col = navy,
+               col.axis = "black", col.lab = "black", col.main = "black")
     on.exit(par(old))
     plot()
   }
@@ -187,11 +191,12 @@ model_plots <- function(model, point_cex = 0.8,
          ylab = title, main = title, pch = 1, cex = point_cex,
          ylim = range(c(y, cutoff, if (signed) -cutoff, 0), finite = TRUE))
     abline(h = if (signed) c(-cutoff, cutoff) else cutoff,
-           col = "red", lty = 2)
+           col = gold, lty = 2)
   }
 
   histogram <- function() draw(function() {
     hist(model.response(data), xlab = names(data)[1],
+         col = navy, border = "black",
          main = "Response distribution")
   })
 
@@ -200,23 +205,24 @@ model_plots <- function(model, point_cex = 0.8,
       boxplot(model.response(data) ~ factor(data$etf_indicator,
               levels = c(0, 1), labels = c("Mutual fund", "ETF")),
               xlab = "Fund type", ylab = names(data)[1],
-              main = "Response by fund type")
+              main = "Response by fund type", col = c(navy, blue),
+              border = "black")
     } else {
       boxplot(model.response(data), ylab = names(data)[1],
-              main = "Response boxplot")
+              main = "Response boxplot", col = navy, border = "black")
     }
   })
 
   residuals_vs_fitted <- function() draw(function() {
     plot(fitted(model), e, xlab = "Fitted values", ylab = "Residuals",
          main = "Residuals vs fitted", pch = 1, cex = point_cex)
-    abline(h = 0, col = "red")
+    abline(h = 0, col = "black")
   })
 
   qq <- function() draw(function() {
     qqnorm(e, main = "Normal Q-Q plot of residuals", pch = 1,
            cex = point_cex)
-    qqline(e, col = "red")
+    qqline(e, col = navy)
   })
 
   # Show the main interaction result, not only the model diagnostics.
@@ -243,10 +249,11 @@ model_plots <- function(model, point_cex = 0.8,
          ylim = c(0.5, 3.5),
          xlab = "Return change (percentage points) for 1 point higher fee",
          main = "Adjusted fee slopes and their difference")
-    abline(v = 0, col = "grey70")
+    abline(v = 0, col = "black")
     segments(estimate - margin, y, estimate + margin, y,
-             col = "#37678A", lwd = 3)
-    points(estimate, y, pch = 19, cex = 1.4, col = "#C94F42")
+             col = c(navy, blue, gold), lwd = 3)
+    points(estimate, y, pch = 19, cex = 1.4,
+           col = c(navy, blue, gold))
     axis(2, at = y, labels = c("Mutual funds", "ETFs",
                               "ETF minus mutual"), las = 1, tick = FALSE)
     mtext("Lines are conventional 95% intervals; check residual assumptions.",
@@ -259,11 +266,11 @@ model_plots <- function(model, point_cex = 0.8,
                breaks = 10, labels = FALSE)
     labels <- round(100 * tapply(fitted(model), bin, median), 1)
     boxplot(100 * e ~ bin, names = labels, outline = FALSE,
-            col = "#A9C7D6", border = "#37678A",
+            col = adjustcolor(blue, alpha.f = 0.35), border = "black",
             xlab = "Median fitted return in each group (percentage points)",
             ylab = "Residual (percentage points)",
             main = "Residual spread across fitted returns")
-    abline(h = 0, col = "grey60")
+    abline(h = 0, col = "black")
     mtext("Equal-size groups; outlier points hidden for readability",
           side = 3, line = 0.2, cex = 0.8)
   })
@@ -272,16 +279,18 @@ model_plots <- function(model, point_cex = 0.8,
   residual_comparison <- function(title = "Residuals vs fitted") {
     standardized <- rstandard(model)
     fitted_values <- fitted(model)
-    old <- par(c("mfrow", "mex", "cex"))
+    old <- par(c("mfrow", "mex", "cex", "fg", "col", "col.axis",
+                 "col.lab", "col.main"))
     on.exit(par(old))
-    par(mfrow = c(1, 2))
+    par(mfrow = c(1, 2), fg = "black", col = navy,
+        col.axis = "black", col.lab = "black", col.main = "black")
 
     plot(fitted_values, standardized, pch = ".", main = title,
          xlab = "Fitted response", ylab = "Standardized residual")
-    abline(h = 0, col = "grey50")
-    lines(lowess(fitted_values, standardized), col = "firebrick")
+    abline(h = 0, col = "black")
+    lines(lowess(fitted_values, standardized), col = navy)
     qqnorm(standardized, pch = ".")
-    qqline(standardized, col = "firebrick")
+    qqline(standardized, col = navy)
   }
 
   residual_boxplot <- function() draw(function() {
@@ -289,11 +298,13 @@ model_plots <- function(model, point_cex = 0.8,
       boxplot(e ~ factor(data$etf_indicator, levels = c(0, 1),
               labels = c("Mutual fund", "ETF")),
               xlab = "Fund type", ylab = "Residuals",
-              main = "Residuals by fund type")
+              main = "Residuals by fund type", col = c(navy, blue),
+              border = "black")
     } else {
-      boxplot(e, ylab = "Residuals", main = "Residual boxplot")
+      boxplot(e, ylab = "Residuals", main = "Residual boxplot",
+              col = navy, border = "black")
     }
-    abline(h = 0, col = "red")
+    abline(h = 0, col = "black")
   })
 
   leverage <- function() draw(function() {
@@ -329,8 +340,9 @@ model_plots <- function(model, point_cex = 0.8,
     plot(diagnostics$leverage, diagnostics$residuals,
          xlab = "Leverage", ylab = "Standardized residuals",
          main = "Residuals vs leverage", pch = 1, cex = point_cex)
-    abline(h = c(-2, 0, 2), col = "red", lty = c(2, 1, 2))
-    abline(v = cutoffs[["leverage"]], col = "red", lty = 2)
+    abline(h = c(-2, 0, 2), col = c(gold, "black", gold),
+           lty = c(2, 1, 2))
+    abline(v = cutoffs[["leverage"]], col = gold, lty = 2)
   })
 
   residuals_vs_predictors <- function(predictor = colnames(x)) {
@@ -338,7 +350,7 @@ model_plots <- function(model, point_cex = 0.8,
       draw(function() {
         plot(x[, name], e, xlab = name, ylab = "Residuals",
              main = "Residuals vs predictor", pch = 1, cex = point_cex)
-        abline(h = 0, col = "red")
+        abline(h = 0, col = "black")
       })
     }
   }
@@ -347,40 +359,41 @@ model_plots <- function(model, point_cex = 0.8,
     if (ncol(x) == 0L) return(invisible(NULL))
     draw(function() {
       pairs(cbind(x, Residuals = e), pch = 1, cex = 0.3 * point_cex,
-            main = "Predictors and residuals")
+            col = navy, main = "Predictors and residuals")
     })
   }
 
   # A single figure for slides or a report; this does not change plots$show().
   presentation_plot <- function(top = 10, title = "Model diagnostics") {
     old <- par(mfrow = c(2, 2), mar = c(4, 4, 3, 1),
-               oma = c(0, 0, 2, 0))
+               oma = c(0, 0, 2, 0), fg = "black",
+               col.axis = "black", col.lab = "black", col.main = "black")
     on.exit(par(old))
 
     rank_plot <- function(y, cutoff, label) {
       i <- head(order(y, decreasing = TRUE), top)
       barplot(y[i], names.arg = i,
-              col = ifelse(y[i] > cutoff, "#C94F42", "#37678A"),
+              col = ifelse(y[i] > cutoff, gold, navy),
               border = NA, ylim = c(0, 1.1 * max(y[i], cutoff)),
               xlab = "Observation in fitted model", ylab = label,
               main = label)
-      abline(h = cutoff, col = "#C94F42", lty = 2, lwd = 2)
+      abline(h = cutoff, col = gold, lty = 2, lwd = 2)
       mtext(paste("Course cutoff:", signif(cutoff, 3)),
-            side = 3, line = 0.2, adj = 1, cex = 0.75)
+            side = 3, line = 0.2, adj = 1, cex = 0.75, col = "black")
     }
 
     plot(fitted(model), e, xlab = "Fitted values", ylab = "Residuals",
          main = "Residuals vs fitted", pch = 16, cex = point_cex,
-         col = adjustcolor("#37678A", alpha.f = 0.35))
-    abline(h = 0, col = "#C94F42", lwd = 2)
+         col = adjustcolor(navy, alpha.f = 0.35))
+    abline(h = 0, col = "black", lwd = 2)
 
     qqnorm(e, main = "Normal Q-Q plot", pch = 16, cex = point_cex,
-           col = adjustcolor("#37678A", alpha.f = 0.35))
-    qqline(e, col = "#C94F42", lwd = 2)
+           col = adjustcolor(navy, alpha.f = 0.35))
+    qqline(e, col = navy, lwd = 2)
 
     rank_plot(diagnostics$leverage, cutoffs[["leverage"]], "Leverage")
     rank_plot(diagnostics$cooks, cutoffs[["cooks"]], "Cook's distance")
-    mtext(title, outer = TRUE, cex = 1.2, font = 2)
+    mtext(title, outer = TRUE, cex = 1.2, font = 2, col = "black")
     invisible(NULL)
   }
 
@@ -414,8 +427,9 @@ model_plots <- function(model, point_cex = 0.8,
 
 compare_model_plots <- function(models, predictors = NULL,
                                 standardize_fitted = FALSE) {
-  # Alternate navy and green; shapes distinguish models of the same colour.
-  colors <- rep(c("#1E3765", "#2E7D32"), length.out = length(models))
+  # Use the poster colours; shapes also distinguish the models.
+  colors <- rep(c("#1E3765", "#2B7BB9", "#9E8254"),
+                length.out = length(models))
   shapes <- rep(c(16, 17, 15, 18), length.out = length(models))
   labels <- names(models)
   if (is.null(labels)) labels <- paste("Model", seq_along(models))
@@ -445,10 +459,13 @@ compare_model_plots <- function(models, predictors = NULL,
   # Overlay points and trend lines using shared axes and consistent colours.
   overlay <- function(x_values, y_values, title, x_label,
                       qq = FALSE, density = FALSE) {
+    old <- par(fg = "black", col.axis = "black", col.lab = "black",
+               col.main = "black")
+    on.exit(par(old))
     plot(NA, xlim = range(unlist(x_values), finite = TRUE),
          ylim = range(c(0, unlist(y_values)), finite = TRUE),
          xlab = x_label, ylab = "Standardized residuals", main = title)
-    if (!qq) abline(h = 0, col = "grey50", lty = 2)
+    if (!qq) abline(h = 0, col = "black", lty = 2)
 
     for (i in seq_along(models)) {
       point_color <- adjustcolor(colors[i], alpha.f = 0.3)
