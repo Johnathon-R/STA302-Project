@@ -164,6 +164,7 @@ check_model <- function(model, plots = TRUE,
 # Call plots$qq() for one plot or plots$show() for all plots.
 # plots$presentation_plot() makes a separate four-panel figure.
 # plots$residual_comparison() pairs a standardized residual plot with a Q-Q plot.
+# The new poster plots are optional: fee_effect() and residual_spread().
 model_plots <- function(model, point_cex = 0.8,
                         diagnostics = influence_table(model, cutoffs),
                         cutoffs = model_cutoffs(model)) {
@@ -216,6 +217,55 @@ model_plots <- function(model, point_cex = 0.8,
     qqnorm(e, main = "Normal Q-Q plot of residuals", pch = 1,
            cex = point_cex)
     qqline(e, col = "red")
+  })
+
+  # Show the main interaction result, not only the model diagnostics.
+  fee_effect <- function() draw(function() {
+    fee <- "fund_annual_report_net_expense_ratio"
+    term <- paste0(fee, ":etf_indicator")
+    if (!all(c(fee, term) %in% names(coef(model)))) {
+      stop("This plot needs the expense ratio by ETF interaction.")
+    }
+
+    b <- coef(model)
+    v <- vcov(model)
+    estimate <- c(b[fee], b[fee] + b[term], b[term])
+    se <- c(sqrt(v[fee, fee]),
+            sqrt(v[fee, fee] + v[term, term] + 2 * v[fee, term]),
+            sqrt(v[term, term]))
+    margin <- qt(0.975, df.residual(model)) * se
+    y <- 3:1
+
+    old <- par(mar = c(6, 10, 3, 1))
+    on.exit(par(old))
+    plot(estimate, y, type = "n", yaxt = "n", ylab = "",
+         xlim = range(c(0, estimate - margin, estimate + margin)),
+         ylim = c(0.5, 3.5),
+         xlab = "Return change (percentage points) for 1 point higher fee",
+         main = "Adjusted fee slopes and their difference")
+    abline(v = 0, col = "grey70")
+    segments(estimate - margin, y, estimate + margin, y,
+             col = "#37678A", lwd = 3)
+    points(estimate, y, pch = 19, cex = 1.4, col = "#C94F42")
+    axis(2, at = y, labels = c("Mutual funds", "ETFs",
+                              "ETF minus mutual"), las = 1, tick = FALSE)
+    mtext("Lines are conventional 95% intervals; check residual assumptions.",
+          side = 1, line = 4, cex = 0.8)
+  })
+
+  # Compare residual spread across ten equal-size fitted-return groups.
+  residual_spread <- function() draw(function() {
+    bin <- cut(rank(fitted(model), ties.method = "first"),
+               breaks = 10, labels = FALSE)
+    labels <- round(100 * tapply(fitted(model), bin, median), 1)
+    boxplot(100 * e ~ bin, names = labels, outline = FALSE,
+            col = "#A9C7D6", border = "#37678A",
+            xlab = "Median fitted return in each group (percentage points)",
+            ylab = "Residual (percentage points)",
+            main = "Residual spread across fitted returns")
+    abline(h = 0, col = "grey60")
+    mtext("Equal-size groups; outlier points hidden for readability",
+          side = 3, line = 0.2, cex = 0.8)
   })
 
   # Use the same two panels when comparing models on different response scales.
@@ -358,7 +408,8 @@ model_plots <- function(model, point_cex = 0.8,
   }
 
   c(methods, list(show = show, presentation_plot = presentation_plot,
-                  residual_comparison = residual_comparison))
+                  residual_comparison = residual_comparison,
+                  fee_effect = fee_effect, residual_spread = residual_spread))
 }
 
 compare_model_plots <- function(models, predictors = NULL,
