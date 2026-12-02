@@ -1,3 +1,9 @@
+# ----------------------------------------------
+#                 DEPRECIATED
+#
+# Use tools.Rmd instead
+# ----------------------------------------------
+
 # Fill in missing asset allocations when the reported shares determine them
 impute_allocation <- function(data, proportion_cols) {
 
