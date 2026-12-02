@@ -528,10 +528,10 @@ regard this as the preferred model among those tried, with these
 limitations.
 
 ```{r plots, fig.width=12, fig.height=8}
-plots <- compare_model_plots(list(Original = model, Log = log_return_model))
+multi_plots <- compare_model_plots(list(Original = model, Log = log_return_model))
 
-plots$qq()
-plots$residuals_vs_fitted()
-plots$residuals_vs_predictors("fund_age_years")
-plots$show()
+multi_plots$qq()
+multi_plots$residuals_vs_fitted()
+multi_plots$residuals_vs_predictors("fund_age_years")
+multi_plots$show()
 ```
