@@ -363,8 +363,9 @@ model_plots <- function(model, point_cex = 0.8,
 
 compare_model_plots <- function(models, predictors = NULL,
                                 standardize_fitted = FALSE) {
-  # One colour per model, with list names used in the legend.
-  colors <- hcl.colors(length(models), "Dark 3")
+  # Alternate navy and burnt orange; shapes distinguish models of the same colour.
+  colors <- rep(c("#1E3765", "#CC5500"), length.out = length(models))
+  shapes <- rep(c(16, 17, 15, 18), length.out = length(models))
   labels <- names(models)
   if (is.null(labels)) labels <- paste("Model", seq_along(models))
 
@@ -398,17 +399,17 @@ compare_model_plots <- function(models, predictors = NULL,
     if (!qq) abline(h = 0, col = "grey50", lty = 2)
 
     for (i in seq_along(models)) {
-      points(x_values[[i]], y_values[[i]], pch = 16, cex = 0.5,
-             col = adjustcolor(colors[i], alpha.f = 0.25))
+      points(x_values[[i]], y_values[[i]], pch = shapes[i], cex = 0.5,
+             col = adjustcolor(colors[i], alpha.f = 0.3))
       if (qq) {
-        qqline(residuals[[i]], col = colors[i], lwd = 2)
+        qqline(residuals[[i]], col = colors[i], lty = i, lwd = 2)
       } else if (length(unique(x_values[[i]])) > 4) {
         lines(lowess(x_values[[i]], y_values[[i]]),
-              col = colors[i], lwd = 2)
+              col = colors[i], lty = i, lwd = 2)
       }
     }
     legend("topright", legend = labels, col = colors,
-           pch = 16, bty = "n", cex = 0.75)
+           pch = shapes, lty = seq_along(models), bty = "n", cex = 0.75)
   }
 
   # Return plotting methods, just like model_plots().
