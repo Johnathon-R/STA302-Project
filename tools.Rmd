@@ -363,8 +363,8 @@ model_plots <- function(model, point_cex = 0.8,
 
 compare_model_plots <- function(models, predictors = NULL,
                                 standardize_fitted = FALSE) {
-  # Alternate navy and burnt orange; shapes distinguish models of the same colour.
-  colors <- rep(c("#1E3765", "#CC5500"), length.out = length(models))
+  # Alternate navy and green; shapes distinguish models of the same colour.
+  colors <- rep(c("#1E3765", "#2E7D32"), length.out = length(models))
   shapes <- rep(c(16, 17, 15, 18), length.out = length(models))
   labels <- names(models)
   if (is.null(labels)) labels <- paste("Model", seq_along(models))
@@ -392,15 +392,29 @@ compare_model_plots <- function(models, predictors = NULL,
   }
 
   # Overlay points and trend lines using shared axes and consistent colours.
-  overlay <- function(x_values, y_values, title, x_label, qq = FALSE) {
+  overlay <- function(x_values, y_values, title, x_label,
+                      qq = FALSE, density = FALSE) {
     plot(NA, xlim = range(unlist(x_values), finite = TRUE),
          ylim = range(c(0, unlist(y_values)), finite = TRUE),
          xlab = x_label, ylab = "Standardized residuals", main = title)
     if (!qq) abline(h = 0, col = "grey50", lty = 2)
 
     for (i in seq_along(models)) {
+      point_color <- adjustcolor(colors[i], alpha.f = 0.3)
+      if (density) {
+        # Count points in a 30 by 30 grid for this model.
+        x_bin <- cut(x_values[[i]], breaks = 30, labels = FALSE)
+        y_bin <- cut(y_values[[i]], breaks = 30, labels = FALSE)
+        cell <- (x_bin - 1) * 30 + y_bin
+        counts <- tabulate(cell, nbins = 900)
+        # Sparse points stay visible; overlaps still darken dense areas.
+        opacity <- pmax(0.08, 0.7 / sqrt(counts[cell]))
+        rgb_color <- col2rgb(colors[i]) / 255
+        point_color <- rgb(rgb_color[1], rgb_color[2], rgb_color[3],
+                           alpha = opacity)
+      }
       points(x_values[[i]], y_values[[i]], pch = shapes[i], cex = 0.5,
-             col = adjustcolor(colors[i], alpha.f = 0.3))
+             col = point_color)
       if (qq) {
         qqline(residuals[[i]], col = colors[i], lty = i, lwd = 2)
       } else if (length(unique(x_values[[i]])) > 4) {
@@ -413,41 +427,46 @@ compare_model_plots <- function(models, predictors = NULL,
   }
 
   # Return plotting methods, just like model_plots().
-  residuals_vs_fitted <- function() {
+  residuals_vs_fitted <- function(density = FALSE) {
     overlay(fitted_values, residuals, "Residuals vs fitted",
-            if (standardize_fitted) "Standardized fitted values" else "Fitted values")
+            if (standardize_fitted) "Standardized fitted values" else "Fitted values",
+            density = density)
   }
 
-  qq <- function() {
+  qq <- function(density = FALSE) {
     quantiles <- lapply(residuals, function(e) qqnorm(e, plot.it = FALSE))
     overlay(lapply(quantiles, function(q) q$x),
             lapply(quantiles, function(q) q$y),
-            "Normal Q-Q plot", "Theoretical normal quantiles", qq = TRUE)
+            "Normal Q-Q plot", "Theoretical normal quantiles",
+            qq = TRUE, density = density)
   }
 
-  residuals_vs_predictors <- function(predictor = predictors) {
+  residuals_vs_predictors <- function(predictor = predictors, density = FALSE) {
     if (!all(predictor %in% common_predictors)) {
       stop("Predictor columns must be present in every model.")
     }
     for (name in predictor) {
       overlay(lapply(x, function(values) values[, name]), residuals,
-              paste("Residuals vs", name), name)
+              paste("Residuals vs", name), name, density = density)
     }
   }
 
-  show <- function() {
+  show <- function(density = FALSE) {
     old <- par(mfrow = c(if (length(predictors) == 0) 1 else 2, 2),
                mar = c(5, 4, 3, 1))
     on.exit(par(old))
-    residuals_vs_fitted()
-    qq()
-    residuals_vs_predictors()
+    residuals_vs_fitted(density = density)
+    qq(density = density)
+    residuals_vs_predictors(density = density)
     invisible(NULL)
   }
+
+  show_density <- function() show(density = TRUE)
 
   list(residuals_vs_fitted = residuals_vs_fitted,
        qq = qq,
        residuals_vs_predictors = residuals_vs_predictors,
-       show = show)
+       show = show,
+       show_density = show_density)
 }
 ```
