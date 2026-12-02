@@ -535,3 +535,8 @@ multi_plots$residuals_vs_fitted()
 multi_plots$residuals_vs_predictors("fund_age_years")
 multi_plots$show()
 ```
+
+```{r, fig.width=12, fig.height=8}
+plots$fee_effect()
+plots$residual_spread()
+```
