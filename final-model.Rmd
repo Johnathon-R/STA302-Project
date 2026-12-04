@@ -538,7 +538,7 @@ multi_plots$show()
 
 ```{r, fig.width=12, fig.height=8}
 poster_plots(
-  models = list(Original = model, `Log return` = log_return_model),
+  models = list(Original = model, `Log return` = final_model),
   etfs = read.csv("data/ETFs.csv"),
   mutualfunds = read.csv("data/MutualFunds.csv")
 )
