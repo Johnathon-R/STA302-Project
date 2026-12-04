@@ -252,6 +252,22 @@ model_plots(model)$residuals_vs_predictors("total_net_assets")
 model_plots(log_assets_model)$residuals_vs_predictors("log(total_net_assets)")
 model_plots(sqrt_return_model)$residuals_vs_predictors("sqrt(total_net_assets)")
 model_plots(log_return_model)$residuals_vs_predictors("log(total_net_assets)")
+
+```
+
+```{r}
+model_plots(model)$show()
+```
+```{r}
+model_plots(log_assets_model)$show()
+```
+
+```{r}
+model_plots(sqrt_return_model)$show()
+```
+
+```{r}
+model_plots(log_return_model)$show()
 ```
 
 Recognise that the log transformation reduces the spread between predictor and
