@@ -538,3 +538,150 @@ compare_model_plots <- function(models, predictors = NULL,
        show_density = show_density)
 }
 ```
+
+## Poster plots
+
+```{r poster-plots, include=FALSE}
+# Create consistent poster versions of the main model diagnostics.
+poster_plots <- function(models, etfs, mutualfunds, output_dir = NULL,
+                         seed = 302) {
+  if (length(models) < 1 || is.null(names(models))) {
+    stop("Name each model in the models list.")
+  }
+  if (!requireNamespace("ggplot2", quietly = TRUE)) {
+    stop("Install ggplot2 to create poster plots.")
+  }
+
+  navy <- "#1E3765"
+  gold <- "#9E8254"
+  blue <- "#2B7BB9"
+  theme_poster <- ggplot2::theme_minimal(base_size = 18) +
+    ggplot2::theme(
+      text = ggplot2::element_text(colour = "black"),
+      plot.title = ggplot2::element_text(size = 24, face = "bold",
+        colour = "black", hjust = 0.5),
+      plot.title.position = "panel",
+      axis.title = ggplot2::element_text(size = 16, colour = "black"),
+      axis.text = ggplot2::element_text(size = 16, colour = "black"),
+      legend.text = ggplot2::element_text(size = 16, colour = "black"),
+      legend.title = ggplot2::element_blank(),
+      legend.position = "top", panel.grid = ggplot2::element_blank(),
+      axis.line = ggplot2::element_line(colour = "black", linewidth = 0.5),
+      plot.margin = ggplot2::margin(18, 25, 18, 20))
+
+  save_poster_plot <- function(plot, name) {
+    if (!is.null(output_dir)) {
+      dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+      ggplot2::ggsave(file.path(output_dir, paste0(name, ".png")), plot,
+        width = 11, height = 6.5, dpi = 300, bg = "white",
+        device = ragg::agg_png)
+      ggplot2::ggsave(file.path(output_dir, paste0(name, ".pdf")), plot,
+        width = 11, height = 6.5, bg = "white")
+    }
+    plot
+  }
+
+  # Overlay standardized residuals, sampling points for readability.
+  residual_data <- do.call(rbind, lapply(names(models), function(nm) {
+    data.frame(fitted = fitted(models[[nm]]),
+      residual = rstandard(models[[nm]]), model = nm)
+  }))
+  residual_data$model <- factor(residual_data$model, levels = names(models))
+  set.seed(seed)
+  shown <- unlist(lapply(split(seq_len(nrow(residual_data)),
+    residual_data$model), function(i) {
+      sort(unique(c(sample(i, min(1000, length(i))),
+        i[abs(residual_data$residual[i]) > 3.5])))
+    }))
+  colours <- rep(c(navy, gold, blue), length.out = length(models))
+  names(colours) <- names(models)
+  shapes <- rep(c(1, 2, 0), length.out = length(models))
+  names(shapes) <- names(models)
+  residual_plot <- ggplot2::ggplot(residual_data,
+    ggplot2::aes(fitted, residual, colour = model, shape = model)) +
+    ggplot2::geom_hline(yintercept = 0, colour = "black",
+      linetype = "dashed", linewidth = 0.65) +
+    ggplot2::geom_point(data = residual_data[shown, ],
+      size = 1.2, stroke = 0.6) +
+    ggplot2::scale_colour_manual(values = colours) +
+    ggplot2::scale_shape_manual(values = shapes) +
+    ggplot2::labs(title = "Residuals vs fitted values",
+      x = "Fitted model response", y = "Standardized residual") +
+    theme_poster + ggplot2::theme(legend.key.width = grid::unit(1.4, "cm"))
+
+  # Q-Q plot with a single black identity reference line.
+  qq_data <- do.call(rbind, lapply(names(models), function(nm) {
+    q <- qqnorm(rstandard(models[[nm]]), plot.it = FALSE)
+    data.frame(theoretical = q$x, residual = q$y, model = nm)
+  }))
+  qq_data$model <- factor(qq_data$model, levels = names(models))
+  qq_plot <- ggplot2::ggplot(qq_data,
+    ggplot2::aes(theoretical, residual, colour = model, shape = model)) +
+    ggplot2::geom_abline(intercept = 0, slope = 1, colour = "black",
+      linewidth = 0.8, linetype = "dashed") +
+    ggplot2::geom_point(size = 1.8, stroke = 0.75, alpha = 0.8) +
+    ggplot2::scale_colour_manual(values = colours) +
+    ggplot2::scale_shape_manual(values = shapes) +
+    ggplot2::labs(title = "Normal Q-Q plot",
+      x = "Theoretical normal quantiles", y = "Standardized residuals") +
+    theme_poster + ggplot2::theme(legend.key.width = grid::unit(1.4, "cm"))
+
+  # Use the existing course cutoff helper for the first (preferred) model.
+  influence_model <- models[[1]]
+  cooks <- cooks.distance(influence_model)
+  cutoff <- model_cutoffs(influence_model)["cooks"]
+  top <- head(order(cooks, decreasing = TRUE), 10)
+  cook_data <- data.frame(
+    observation = factor(paste("Observation", top),
+      levels = rev(paste("Observation", top))),
+    distance = unname(cooks[top]), flagged = cooks[top] > cutoff)
+  cook_plot <- ggplot2::ggplot(cook_data,
+    ggplot2::aes(distance, observation, fill = flagged)) +
+    ggplot2::geom_col(width = 0.65) +
+    ggplot2::geom_vline(xintercept = cutoff, colour = gold,
+      linetype = "dashed", linewidth = 1.2) +
+    ggplot2::scale_fill_manual(values = c("FALSE" = navy, "TRUE" = gold),
+      guide = "none") +
+    ggplot2::labs(title = "Cook's distance", x = "Cook's distance", y = NULL) +
+    theme_poster
+
+  # Summarize the uncleaned asset allocation fields, equally weighting funds.
+  asset_cols <- c("asset_cash", "asset_stocks", "asset_bonds",
+    "asset_others", "asset_preferred", "asset_convertible")
+  etf_cols <- c("asset_stocks", "asset_bonds")
+  e <- etfs[complete.cases(etfs[etf_cols]), etf_cols, drop = FALSE]
+  m <- mutualfunds[complete.cases(mutualfunds[asset_cols]),
+    asset_cols, drop = FALSE]
+  e_sum <- rowSums(e)
+  m_sum <- rowSums(m)
+  totals <- c(Stocks = sum(e$asset_stocks) + sum(m$asset_stocks),
+    Bonds = sum(e$asset_bonds) + sum(m$asset_bonds),
+    Cash = sum(m$asset_cash),
+    `Other / unreported` = sum(m$asset_others) + sum(1 - e_sum) +
+      sum(1 - m_sum),
+    Preferred = sum(m$asset_preferred),
+    Convertible = sum(m$asset_convertible))
+  allocation <- data.frame(asset = factor(names(totals), levels = names(totals)),
+    share = as.numeric(totals / sum(totals)))
+  pie_plot <- ggplot2::ggplot(allocation,
+    ggplot2::aes(x = 1, y = share, fill = asset)) +
+    ggplot2::geom_col(width = 1, colour = NA) +
+    ggplot2::coord_polar(theta = "y", start = pi / 2, direction = -1) +
+    ggplot2::scale_fill_manual(values = c(Stocks = navy, Bonds = gold,
+      Cash = blue, `Other / unreported` = "#B7BDC5",
+      Preferred = "#697A92", Convertible = "#D0B589")) +
+    ggplot2::labs(title = "Fund asset allocation", fill = NULL) +
+    ggplot2::theme_void(base_size = 18) + ggplot2::theme(
+      plot.title = ggplot2::element_text(size = 24, face = "bold",
+        hjust = 0.5, colour = "black"),
+      legend.position = "right", legend.text = ggplot2::element_text(
+        size = 16, colour = "black"))
+
+  plots <- list(cooks_distance = cook_plot, asset_allocation = pie_plot,
+    residuals_vs_fitted = residual_plot, qq = qq_plot)
+  if (!is.null(output_dir)) {
+    for (nm in names(plots)) save_poster_plot(plots[[nm]], nm)
+  }
+  plots
+}
+```
