@@ -553,8 +553,57 @@ multi_plots$show()
 ```
 
 ```{r, fig.width=12, fig.height=8}
-poster_plots(
-  models = list(Original = model, `Log return` = final_model),
+# poster_plots(
+#   models = list(Original = model, `Log return` = final_model),
+#   etfs = read.csv("data/ETFs.csv"),
+#   mutualfunds = read.csv("data/MutualFunds.csv")
+# )
+
+# Original model
+model_plots(original)$show(
+  format = "present",
+  etfs = read.csv("data/ETFs.csv"),
+  mutualfunds = read.csv("data/MutualFunds.csv")
+)
+
+# Sqrt return and sqrt assets model
+model_plots(sqrt_return_model)$show(
+  format = "present",
+  etfs = read.csv("data/ETFs.csv"),
+  mutualfunds = read.csv("data/MutualFunds.csv")
+)
+
+# Model logged return and logged assets model
+model_plots(log_return_model)$show(
+  format = "present",
+  etfs = read.csv("data/ETFs.csv"),
+  mutualfunds = read.csv("data/MutualFunds.csv")
+)
+
+
+# Model without pe
+model_plots(without_pe)$show(
+  format = "present",
+  etfs = read.csv("data/ETFs.csv"),
+  mutualfunds = read.csv("data/MutualFunds.csv")
+)
+
+model_plots(without_pe)$show(
+  format = "present",
+  etfs = read.csv("data/ETFs.csv"),
+  mutualfunds = read.csv("data/MutualFunds.csv")
+)
+
+# Model with box-cox transformation
+model_plots(boxcox_model)$show(
+  format = "present",
+  etfs = read.csv("data/ETFs.csv"),
+  mutualfunds = read.csv("data/MutualFunds.csv")
+)
+
+# Final model
+model_plots(final)$show(
+  format = "present",
   etfs = read.csv("data/ETFs.csv"),
   mutualfunds = read.csv("data/MutualFunds.csv")
 )
