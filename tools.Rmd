@@ -545,8 +545,26 @@ compare_model_plots <- function(models, predictors = NULL,
 # Create consistent poster versions of the main model diagnostics.
 poster_plots <- function(model = NULL, etfs = NULL, mutualfunds = NULL,
                          output_dir = NULL, seed = 302, models = NULL) {
-  # Accept the older models = list(...) call used in final-model.Rmd.
-  if (is.null(model) && !is.null(models)) model <- models[[length(models)]]
+  # With several models, overlay their residual and Q-Q plots.
+  if (!is.null(models)) {
+    if (!is.list(models) || length(models) < 2 ||
+        !all(vapply(models, inherits, logical(1), "lm"))) {
+      stop("Pass at least two fitted lm models in models.")
+    }
+    if (is.null(names(models)) || any(names(models) == "")) {
+      names(models) <- paste("Model", seq_along(models))
+    }
+    rows <- lapply(models, function(m) rownames(model.frame(m)))
+    if (!all(vapply(rows, identical, logical(1), rows[[1]]))) {
+      stop("Overlay models must use the same observations in the same order.")
+    }
+    responses <- lapply(models, function(m) model.response(model.frame(m)))
+    if (!all(vapply(responses, function(y) isTRUE(all.equal(y, responses[[1]])),
+                    logical(1)))) {
+      stop("Overlay models must use the same response scale.")
+    }
+    model <- models[[length(models)]]
+  }
   if (!inherits(model, "lm")) {
     stop("Pass one fitted lm model to poster_plots().")
   }
@@ -583,37 +601,57 @@ poster_plots <- function(model = NULL, etfs = NULL, mutualfunds = NULL,
     plot
   }
 
-  # Sample the preferred model's residuals for a legible poster figure.
-  residual_data <- data.frame(fitted = fitted(model),
-    residual = rstandard(model))
+  # Sample the same observations in each model for a legible overlay.
+  if (is.null(models)) models <- list(Model = model)
+  residuals <- lapply(models, rstandard)
   set.seed(seed)
-  shown <- sort(unique(c(sample(seq_len(nrow(residual_data)),
-    min(1000, nrow(residual_data))),
-    which(abs(residual_data$residual) > 3.5))))
-  residual_plot <- ggplot2::ggplot(residual_data[shown, ],
+  shown <- sort(unique(c(sample(seq_len(nobs(model)),
+    min(1000, nobs(model))),
+    which(Reduce(`|`, lapply(residuals, function(e) abs(e) > 3.5))))))
+  residual_data <- do.call(rbind, lapply(seq_along(models), function(i) {
+    data.frame(fitted = fitted(models[[i]])[shown],
+      residual = residuals[[i]][shown], model = names(models)[i])
+  }))
+  residual_plot <- ggplot2::ggplot(residual_data,
     ggplot2::aes(fitted, residual)) +
     ggplot2::geom_hline(yintercept = 0, colour = "black",
       linetype = "dashed", linewidth = 0.65) +
-    ggplot2::geom_point(shape = 1, colour = navy,
-      size = 1.2, stroke = 0.6) +
     ggplot2::labs(title = "Residuals vs fitted values",
       x = "Fitted model response", y = "Standardized residual") +
     theme_poster + ggplot2::theme(legend.key.width = grid::unit(1.4, "cm"))
 
   # Q-Q plot with a single black identity reference line.
-  q <- qqnorm(rstandard(model), plot.it = FALSE)
-  qq_data <- data.frame(theoretical = q$x, residual = q$y)
+  qq_data <- do.call(rbind, lapply(seq_along(models), function(i) {
+    q <- qqnorm(residuals[[i]], plot.it = FALSE)
+    data.frame(theoretical = q$x, residual = q$y, model = names(models)[i])
+  }))
   qq_plot <- ggplot2::ggplot(qq_data,
     ggplot2::aes(theoretical, residual)) +
     ggplot2::geom_abline(intercept = 0, slope = 1, colour = "black",
       linewidth = 0.8, linetype = "dashed") +
-    ggplot2::geom_point(shape = 1, colour = navy,
-      size = 1.8, stroke = 0.75, alpha = 0.8) +
     ggplot2::labs(title = "Normal Q-Q plot",
       x = "Theoretical normal quantiles", y = "Standardized residuals") +
     theme_poster + ggplot2::theme(legend.key.width = grid::unit(1.4, "cm"))
 
-  # Use the existing course cutoff helper for the first (preferred) model.
+  if (length(models) == 1) {
+    residual_plot <- residual_plot + ggplot2::geom_point(
+      shape = 1, colour = navy, size = 1.2, stroke = 0.6)
+    qq_plot <- qq_plot + ggplot2::geom_point(
+      shape = 1, colour = navy, size = 1.8, stroke = 0.75, alpha = 0.8)
+  } else {
+    colors <- rep(c(navy, gold, blue), length.out = length(models))
+    shapes <- rep(c(1, 2, 0), length.out = length(models))
+    names(colors) <- names(shapes) <- names(models)
+    model_points <- list(
+      ggplot2::geom_point(ggplot2::aes(colour = model, shape = model),
+        size = 2.1, stroke = 0.9, alpha = 0.85),
+      ggplot2::scale_colour_manual(values = colors),
+      ggplot2::scale_shape_manual(values = shapes))
+    residual_plot <- residual_plot + model_points
+    qq_plot <- qq_plot + model_points
+  }
+
+  # Cook's distance describes the final (preferred) model.
   cooks <- cooks.distance(model)
   cutoff <- model_cutoffs(model)["cooks"]
   top <- head(order(cooks, decreasing = TRUE), 10)
