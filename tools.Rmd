@@ -543,8 +543,10 @@ compare_model_plots <- function(models, predictors = NULL,
 
 ```{r poster-plots, include=FALSE}
 # Create consistent poster versions of the main model diagnostics.
-poster_plots <- function(model, etfs, mutualfunds, output_dir = NULL,
-                         seed = 302) {
+poster_plots <- function(model = NULL, etfs = NULL, mutualfunds = NULL,
+                         output_dir = NULL, seed = 302, models = NULL) {
+  # Accept the older models = list(...) call used in final-model.Rmd.
+  if (is.null(model) && !is.null(models)) model <- models[[length(models)]]
   if (!inherits(model, "lm")) {
     stop("Pass one fitted lm model to poster_plots().")
   }
@@ -629,7 +631,9 @@ poster_plots <- function(model, etfs, mutualfunds, output_dir = NULL,
     ggplot2::labs(title = "Cook's distance", x = "Cook's distance", y = NULL) +
     theme_poster
 
-  # Summarize the uncleaned asset allocation fields, equally weighting funds.
+  # Summarize raw asset allocations when both source tables are provided.
+  pie_plot <- NULL
+  if (!is.null(etfs) && !is.null(mutualfunds)) {
   asset_cols <- c("asset_cash", "asset_stocks", "asset_bonds",
     "asset_others", "asset_preferred", "asset_convertible")
   etf_cols <- c("asset_stocks", "asset_bonds")
@@ -660,15 +664,16 @@ poster_plots <- function(model, etfs, mutualfunds, output_dir = NULL,
         hjust = 0.5, colour = "black"),
       legend.position = "right", legend.text = ggplot2::element_text(
         size = 16, colour = "black"))
+  }
 
-  plots <- list(cooks_distance = cook_plot, asset_allocation = pie_plot,
+  plots <- list(cooks_distance = cook_plot,
     residuals_vs_fitted = residual_plot, qq = qq_plot)
+  if (!is.null(pie_plot)) plots$asset_allocation <- pie_plot
   if (!is.null(output_dir)) {
     for (nm in names(plots)) save_poster_plot(plots[[nm]], nm)
   }
 
-  plots$show <- function(which = c("cooks_distance", "asset_allocation",
-                                  "residuals_vs_fitted", "qq")) {
+  plots$show <- function(which = setdiff(names(plots), "show")) {
     for (name in which) print(plots[[name]])
     invisible(NULL)
   }
@@ -682,10 +687,16 @@ model_plots <- function(model, ...) {
   methods <- standard_model_plots(model, ...)
   formatted <- lapply(names(methods), function(name) {
     plot_fun <- methods[[name]]
-    function(..., format = c("standard", "poster", "overlay"),
-             models = NULL) {
+    function(..., format = c("standard", "poster", "present", "overlay"),
+             models = NULL, etfs = NULL, mutualfunds = NULL) {
       format <- match.arg(format)
       if (format == "standard") return(plot_fun(...))
+      if (format == "present") {
+        if (name != "show") {
+          stop("Use show(format = 'present') for the poster figures.")
+        }
+        return(poster_plots(model, etfs, mutualfunds)$show())
+      }
       if (format == "poster") {
         old <- par(c("cex.main", "cex.lab", "cex.axis", "font.main"))
         on.exit(par(old))
