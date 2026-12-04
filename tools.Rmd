@@ -179,7 +179,7 @@ model_plots <- function(model, point_cex = 0.8,
 
   # Use the same plot settings for direct calls and plots$show().
   draw <- function(plot) {
-    old <- par(mfrow = c(1, 1), fg = "black", col = navy,
+    old <- par(mfrow = c(1, 1), fg = "black", col = gold,
                col.axis = "black", col.lab = "black", col.main = "black")
     on.exit(par(old))
     plot()
@@ -191,12 +191,12 @@ model_plots <- function(model, point_cex = 0.8,
          ylab = title, main = title, pch = 1, cex = point_cex,
          ylim = range(c(y, cutoff, if (signed) -cutoff, 0), finite = TRUE))
     abline(h = if (signed) c(-cutoff, cutoff) else cutoff,
-           col = gold, lty = 2)
+           col = navy, lty = 2)
   }
 
   histogram <- function() draw(function() {
     hist(model.response(data), xlab = names(data)[1],
-         col = navy, border = "black",
+         col = gold, border = "black",
          main = "Response distribution")
   })
 
@@ -205,23 +205,24 @@ model_plots <- function(model, point_cex = 0.8,
       boxplot(model.response(data) ~ factor(data$etf_indicator,
               levels = c(0, 1), labels = c("Mutual fund", "ETF")),
               xlab = "Fund type", ylab = names(data)[1],
-              main = "Response by fund type", col = c(navy, blue),
+              main = "Response by fund type", col = c(gold, blue),
               border = "black")
     } else {
       boxplot(model.response(data), ylab = names(data)[1],
-              main = "Response boxplot", col = navy, border = "black")
+              main = "Response boxplot", col = gold, border = "black")
     }
   })
 
   residuals_vs_fitted <- function() draw(function() {
     plot(fitted(model), e, xlab = "Fitted values", ylab = "Residuals",
-         main = "Residuals vs fitted", pch = 1, cex = point_cex)
+         main = "Residuals vs fitted", pch = 1, cex = point_cex,
+         col = gold)
     abline(h = 0, col = "black")
   })
 
   qq <- function() draw(function() {
     qqnorm(e, main = "Normal Q-Q plot of residuals", pch = 1,
-           cex = point_cex)
+           cex = point_cex, col = gold)
     qqline(e, col = navy)
   })
 
@@ -251,9 +252,9 @@ model_plots <- function(model, point_cex = 0.8,
          main = "Adjusted fee slopes and their difference")
     abline(v = 0, col = "black")
     segments(estimate - margin, y, estimate + margin, y,
-             col = c(navy, blue, gold), lwd = 3)
+             col = c(gold, blue, navy), lwd = 3)
     points(estimate, y, pch = 19, cex = 1.4,
-           col = c(navy, blue, gold))
+           col = c(gold, blue, navy))
     axis(2, at = y, labels = c("Mutual funds", "ETFs",
                               "ETF minus mutual"), las = 1, tick = FALSE)
     mtext("Lines are conventional 95% intervals; check residual assumptions.",
@@ -266,7 +267,7 @@ model_plots <- function(model, point_cex = 0.8,
                breaks = 10, labels = FALSE)
     labels <- round(100 * tapply(fitted(model), bin, median), 1)
     boxplot(100 * e ~ bin, names = labels, outline = FALSE,
-            col = adjustcolor(blue, alpha.f = 0.35), border = "black",
+            col = adjustcolor(gold, alpha.f = 0.35), border = "black",
             xlab = "Median fitted return in each group (percentage points)",
             ylab = "Residual (percentage points)",
             main = "Residual spread across fitted returns")
@@ -282,7 +283,7 @@ model_plots <- function(model, point_cex = 0.8,
     old <- par(c("mfrow", "mex", "cex", "fg", "col", "col.axis",
                  "col.lab", "col.main"))
     on.exit(par(old))
-    par(mfrow = c(1, 2), fg = "black", col = navy,
+    par(mfrow = c(1, 2), fg = "black", col = gold,
         col.axis = "black", col.lab = "black", col.main = "black")
 
     plot(fitted_values, standardized, pch = ".", main = title,
@@ -298,11 +299,11 @@ model_plots <- function(model, point_cex = 0.8,
       boxplot(e ~ factor(data$etf_indicator, levels = c(0, 1),
               labels = c("Mutual fund", "ETF")),
               xlab = "Fund type", ylab = "Residuals",
-              main = "Residuals by fund type", col = c(navy, blue),
+              main = "Residuals by fund type", col = c(gold, blue),
               border = "black")
     } else {
       boxplot(e, ylab = "Residuals", main = "Residual boxplot",
-              col = navy, border = "black")
+              col = gold, border = "black")
     }
     abline(h = 0, col = "black")
   })
@@ -340,9 +341,9 @@ model_plots <- function(model, point_cex = 0.8,
     plot(diagnostics$leverage, diagnostics$residuals,
          xlab = "Leverage", ylab = "Standardized residuals",
          main = "Residuals vs leverage", pch = 1, cex = point_cex)
-    abline(h = c(-2, 0, 2), col = c(gold, "black", gold),
+    abline(h = c(-2, 0, 2), col = c(navy, "black", navy),
            lty = c(2, 1, 2))
-    abline(v = cutoffs[["leverage"]], col = gold, lty = 2)
+    abline(v = cutoffs[["leverage"]], col = navy, lty = 2)
   })
 
   residuals_vs_predictors <- function(predictor = colnames(x)) {
@@ -359,7 +360,7 @@ model_plots <- function(model, point_cex = 0.8,
     if (ncol(x) == 0L) return(invisible(NULL))
     draw(function() {
       pairs(cbind(x, Residuals = e), pch = 1, cex = 0.3 * point_cex,
-            col = navy, main = "Predictors and residuals")
+            col = gold, main = "Predictors and residuals")
     })
   }
 
@@ -373,22 +374,22 @@ model_plots <- function(model, point_cex = 0.8,
     rank_plot <- function(y, cutoff, label) {
       i <- head(order(y, decreasing = TRUE), top)
       barplot(y[i], names.arg = i,
-              col = ifelse(y[i] > cutoff, gold, navy),
+              col = ifelse(y[i] > cutoff, navy, gold),
               border = NA, ylim = c(0, 1.1 * max(y[i], cutoff)),
               xlab = "Observation in fitted model", ylab = label,
               main = label)
-      abline(h = cutoff, col = gold, lty = 2, lwd = 2)
+      abline(h = cutoff, col = navy, lty = 2, lwd = 2)
       mtext(paste("Course cutoff:", signif(cutoff, 3)),
             side = 3, line = 0.2, adj = 1, cex = 0.75, col = "black")
     }
 
     plot(fitted(model), e, xlab = "Fitted values", ylab = "Residuals",
          main = "Residuals vs fitted", pch = 16, cex = point_cex,
-         col = adjustcolor(navy, alpha.f = 0.35))
+         col = adjustcolor(gold, alpha.f = 0.35))
     abline(h = 0, col = "black", lwd = 2)
 
     qqnorm(e, main = "Normal Q-Q plot", pch = 16, cex = point_cex,
-           col = adjustcolor(navy, alpha.f = 0.35))
+           col = adjustcolor(gold, alpha.f = 0.35))
     qqline(e, col = navy, lwd = 2)
 
     rank_plot(diagnostics$leverage, cutoffs[["leverage"]], "Leverage")
@@ -428,7 +429,7 @@ model_plots <- function(model, point_cex = 0.8,
 compare_model_plots <- function(models, predictors = NULL,
                                 standardize_fitted = FALSE) {
   # Use the poster colours; shapes also distinguish the models.
-  colors <- rep(c("#1E3765", "#2B7BB9", "#9E8254"),
+  colors <- rep(c("#1E3765", "#9E8254", "#2B7BB9"),
                 length.out = length(models))
   shapes <- rep(c(16, 17, 15, 18), length.out = length(models))
   labels <- names(models)
@@ -635,9 +636,9 @@ poster_plots <- function(model = NULL, etfs = NULL, mutualfunds = NULL,
 
   if (length(models) == 1) {
     residual_plot <- residual_plot + ggplot2::geom_point(
-      shape = 1, colour = navy, size = 1.2, stroke = 0.6)
+      shape = 1, colour = gold, size = 1.2, stroke = 0.6)
     qq_plot <- qq_plot + ggplot2::geom_point(
-      shape = 1, colour = navy, size = 1.8, stroke = 0.75, alpha = 0.8)
+      shape = 1, colour = gold, size = 1.8, stroke = 0.75, alpha = 0.8)
   } else {
     colors <- rep(c(navy, gold, blue), length.out = length(models))
     shapes <- rep(c(1, 2, 0), length.out = length(models))
@@ -662,9 +663,9 @@ poster_plots <- function(model = NULL, etfs = NULL, mutualfunds = NULL,
   cook_plot <- ggplot2::ggplot(cook_data,
     ggplot2::aes(distance, observation, fill = flagged)) +
     ggplot2::geom_col(width = 0.65) +
-    ggplot2::geom_vline(xintercept = cutoff, colour = gold,
+    ggplot2::geom_vline(xintercept = cutoff, colour = navy,
       linetype = "dashed", linewidth = 1.2) +
-    ggplot2::scale_fill_manual(values = c("FALSE" = navy, "TRUE" = gold),
+    ggplot2::scale_fill_manual(values = c("FALSE" = gold, "TRUE" = navy),
       guide = "none") +
     ggplot2::labs(title = "Cook's distance", x = "Cook's distance", y = NULL) +
     theme_poster
@@ -693,7 +694,7 @@ poster_plots <- function(model = NULL, etfs = NULL, mutualfunds = NULL,
     ggplot2::aes(x = 1, y = share, fill = asset)) +
     ggplot2::geom_col(width = 1, colour = NA) +
     ggplot2::coord_polar(theta = "y", start = pi / 2, direction = -1) +
-    ggplot2::scale_fill_manual(values = c(Stocks = navy, Bonds = gold,
+    ggplot2::scale_fill_manual(values = c(Stocks = gold, Bonds = navy,
       Cash = blue, `Other / unreported` = "#B7BDC5",
       Preferred = "#697A92", Convertible = "#D0B589")) +
     ggplot2::labs(title = "Fund asset allocation", fill = NULL) +
