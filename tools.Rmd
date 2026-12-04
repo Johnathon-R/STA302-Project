@@ -543,10 +543,10 @@ compare_model_plots <- function(models, predictors = NULL,
 
 ```{r poster-plots, include=FALSE}
 # Create consistent poster versions of the main model diagnostics.
-poster_plots <- function(models, etfs, mutualfunds, output_dir = NULL,
+poster_plots <- function(model, etfs, mutualfunds, output_dir = NULL,
                          seed = 302) {
-  if (length(models) < 1 || is.null(names(models))) {
-    stop("Name each model in the models list.")
+  if (!inherits(model, "lm")) {
+    stop("Pass one fitted lm model to poster_plots().")
   }
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     stop("Install ggplot2 to create poster plots.")
@@ -581,55 +581,39 @@ poster_plots <- function(models, etfs, mutualfunds, output_dir = NULL,
     plot
   }
 
-  # Overlay standardized residuals, sampling points for readability.
-  residual_data <- do.call(rbind, lapply(names(models), function(nm) {
-    data.frame(fitted = fitted(models[[nm]]),
-      residual = rstandard(models[[nm]]), model = nm)
-  }))
-  residual_data$model <- factor(residual_data$model, levels = names(models))
+  # Sample the preferred model's residuals for a legible poster figure.
+  residual_data <- data.frame(fitted = fitted(model),
+    residual = rstandard(model))
   set.seed(seed)
-  shown <- unlist(lapply(split(seq_len(nrow(residual_data)),
-    residual_data$model), function(i) {
-      sort(unique(c(sample(i, min(1000, length(i))),
-        i[abs(residual_data$residual[i]) > 3.5])))
-    }))
-  colours <- rep(c(navy, gold, blue), length.out = length(models))
-  names(colours) <- names(models)
-  shapes <- rep(c(1, 2, 0), length.out = length(models))
-  names(shapes) <- names(models)
-  residual_plot <- ggplot2::ggplot(residual_data,
-    ggplot2::aes(fitted, residual, colour = model, shape = model)) +
+  shown <- sort(unique(c(sample(seq_len(nrow(residual_data)),
+    min(1000, nrow(residual_data))),
+    which(abs(residual_data$residual) > 3.5))))
+  residual_plot <- ggplot2::ggplot(residual_data[shown, ],
+    ggplot2::aes(fitted, residual)) +
     ggplot2::geom_hline(yintercept = 0, colour = "black",
       linetype = "dashed", linewidth = 0.65) +
-    ggplot2::geom_point(data = residual_data[shown, ],
+    ggplot2::geom_point(shape = 1, colour = navy,
       size = 1.2, stroke = 0.6) +
-    ggplot2::scale_colour_manual(values = colours) +
-    ggplot2::scale_shape_manual(values = shapes) +
     ggplot2::labs(title = "Residuals vs fitted values",
       x = "Fitted model response", y = "Standardized residual") +
     theme_poster + ggplot2::theme(legend.key.width = grid::unit(1.4, "cm"))
 
   # Q-Q plot with a single black identity reference line.
-  qq_data <- do.call(rbind, lapply(names(models), function(nm) {
-    q <- qqnorm(rstandard(models[[nm]]), plot.it = FALSE)
-    data.frame(theoretical = q$x, residual = q$y, model = nm)
-  }))
-  qq_data$model <- factor(qq_data$model, levels = names(models))
+  q <- qqnorm(rstandard(model), plot.it = FALSE)
+  qq_data <- data.frame(theoretical = q$x, residual = q$y)
   qq_plot <- ggplot2::ggplot(qq_data,
-    ggplot2::aes(theoretical, residual, colour = model, shape = model)) +
+    ggplot2::aes(theoretical, residual)) +
     ggplot2::geom_abline(intercept = 0, slope = 1, colour = "black",
       linewidth = 0.8, linetype = "dashed") +
-    ggplot2::geom_point(size = 1.8, stroke = 0.75, alpha = 0.8) +
-    ggplot2::scale_colour_manual(values = colours) +
-    ggplot2::scale_shape_manual(values = shapes) +
+    ggplot2::geom_point(shape = 1, colour = navy,
+      size = 1.8, stroke = 0.75, alpha = 0.8) +
     ggplot2::labs(title = "Normal Q-Q plot",
       x = "Theoretical normal quantiles", y = "Standardized residuals") +
     theme_poster + ggplot2::theme(legend.key.width = grid::unit(1.4, "cm"))
 
   # Use the existing course cutoff helper for the first (preferred) model.
-  influence_model <- models[[1]]
-  cooks <- cooks.distance(influence_model)
-  cutoff <- model_cutoffs(influence_model)["cooks"]
+  cooks <- cooks.distance(model)
+  cutoff <- model_cutoffs(model)["cooks"]
   top <- head(order(cooks, decreasing = TRUE), 10)
   cook_data <- data.frame(
     observation = factor(paste("Observation", top),
@@ -682,6 +666,43 @@ poster_plots <- function(models, etfs, mutualfunds, output_dir = NULL,
   if (!is.null(output_dir)) {
     for (nm in names(plots)) save_poster_plot(plots[[nm]], nm)
   }
+
+  plots$show <- function(which = c("cooks_distance", "asset_allocation",
+                                  "residuals_vs_fitted", "qq")) {
+    for (name in which) print(plots[[name]])
+    invisible(NULL)
+  }
   plots
+}
+
+# Add a format choice to the existing single-model plot methods.
+# Calls without format continue to use their original appearance.
+standard_model_plots <- model_plots
+model_plots <- function(model, ...) {
+  methods <- standard_model_plots(model, ...)
+  formatted <- lapply(names(methods), function(name) {
+    plot_fun <- methods[[name]]
+    function(..., format = c("standard", "poster", "overlay"),
+             models = NULL) {
+      format <- match.arg(format)
+      if (format == "standard") return(plot_fun(...))
+      if (format == "poster") {
+        old <- par(c("cex.main", "cex.lab", "cex.axis", "font.main"))
+        on.exit(par(old))
+        par(cex.main = 1.6, cex.lab = 1.3, cex.axis = 1.3,
+            font.main = 2)
+        return(plot_fun(...))
+      }
+      if (is.null(models)) stop("Supply a named list of models for overlay.")
+      if (!name %in% c("residuals_vs_fitted", "qq",
+                       "residuals_vs_predictors", "show")) {
+        stop("Overlay is available for residuals_vs_fitted, qq, ",
+             "residuals_vs_predictors, and show.")
+      }
+      compare_model_plots(models)[[name]](...)
+    }
+  })
+  names(formatted) <- names(methods)
+  formatted
 }
 ```
